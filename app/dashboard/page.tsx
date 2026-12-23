@@ -631,6 +631,13 @@ function DashboardContent() {
     }
 
     try {
+      // End sessions before going offline, not after: ending an accepted
+      // session puts its listener back to 'available', which would undo the
+      // 'offline' written below. Same order as lib/signOut.ts.
+      if (newState === 'offline') {
+        await endAllActiveSessions()
+      }
+
       // Set heartbeat timestamp when going available or requesting
       const updateData: ProfileUpdateData = { role_state: newState }
       if (newState === 'available' || newState === 'requesting') {
@@ -646,11 +653,6 @@ function DashboardContent() {
 
       // Only update local state after DB confirms — prevents stale UI on failure
       setProfile({ ...profile, role_state: newState })
-
-      // If going offline, end all active sessions
-      if (newState === 'offline') {
-        await endAllActiveSessions()
-      }
 
       // If leaving requesting state, clear re-notification tracking
       if (newState !== 'requesting') {

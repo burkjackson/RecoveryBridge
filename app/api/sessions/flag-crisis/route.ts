@@ -68,6 +68,7 @@ export async function POST(request: NextRequest) {
       .from('messages')
       .select('content')
       .eq('session_id', sessionId)
+      .order('created_at', { ascending: false })
       .limit(500)
 
     if (messagesError) {
@@ -80,6 +81,7 @@ export async function POST(request: NextRequest) {
       .from('message_edits')
       .select('previous_content')
       .eq('session_id', sessionId)
+      .order('edited_at', { ascending: false })
       .limit(500)
 
     if (editsError) {

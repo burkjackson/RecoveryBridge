@@ -11,7 +11,7 @@ app/
 │   ├── heartbeat/route.ts            # POST: Update user's last_heartbeat_at
 │   ├── push/resubscribe/route.ts     # POST: Service worker swaps a rotated push endpoint (old endpoint is the credential)
 │   ├── sessions/flag-crisis/route.ts # POST: Server-verified crisis flag on a session (see #62)
-│   ├── cleanup-sessions/route.ts     # POST/GET: Auto-close stale sessions, reset stale seekers + stale-available listeners, expire temp blocks (cron)
+│   ├── cleanup-sessions/route.ts     # POST/GET: Auto-close stale sessions, reset stale seekers + stale-available listeners, expire temp blocks, remove photos of deleted accounts (cron)
 │   ├── scheduled-availability/route.ts # POST/GET: Push "your support time is starting" (cron)
 │   ├── notifications/send/route.ts   # POST: Push (+email fallback) to available listeners
 │   ├── notifications/message/route.ts # POST: Push a new chat message to the other participant (if they aren't looking)
@@ -86,6 +86,8 @@ lib/
 ├── sms.ts                            # Twilio sender (feature disabled)
 ├── safeRedirect.ts                   # safeRedirectPath() — guards ?redirect= against open-redirect (see Known Issue #39)
 ├── deleteUserAccount.ts              # deleteUserAccount() — shared by self-service + admin delete routes (see #42)
+├── avatarStorage.ts                  # removeUserAvatars() + sweepOrphanedAvatars() — photos of deleted accounts (see #70)
+├── missedConnectionFollowUp.ts       # followUpMissedConnections() — the cleanup cron's "we couldn't connect you" notice (see #24, #70)
 ├── validation.ts                     # UUID_RE — shared user-id format check
 ├── directConnect.ts                  # startDirectConnect() — seeker-initiated connect, shared by 3 call sites (see #43)
 ├── acceptSeeker.ts                   # acceptSeeker() — listener accepting a seeker, shared by 2 call sites (see #43)

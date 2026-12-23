@@ -9,6 +9,12 @@ interface EndTransitionOptions {
    */
   restoreListener?: boolean
   /**
+   * Stamp the restored listener with a fresh heartbeat. Pass false when
+   * nothing shows they're still here (the cron closing a silent chat), or
+   * they'd be listed as online for the next hour. Defaults to true.
+   */
+  refreshListenerHeartbeat?: boolean
+  /**
    * Skip touching the seeker's role_state entirely. Use this when the seeker
    * is blocked or already in another active session, so a late or replayed
    * 'end' can't move them. Defaults to true.
@@ -55,7 +61,7 @@ interface EndTransitionOptions {
 export async function endSessionRoleStates(
   supabase: SupabaseClient,
   { seekerId, listenerId }: { seekerId: string; listenerId: string },
-  { restoreListener = true, restoreSeeker = true, wasAccepted = true }: EndTransitionOptions = {}
+  { restoreListener = true, refreshListenerHeartbeat = true, restoreSeeker = true, wasAccepted = true }: EndTransitionOptions = {}
 ): Promise<void> {
   const seekerUpdate = wasAccepted
     ? { role_state: 'offline' as const }
@@ -78,7 +84,10 @@ export async function endSessionRoleStates(
       (async () => {
         const { error } = await supabase
           .from('profiles')
-          .update({ role_state: 'available', last_heartbeat_at: new Date().toISOString() })
+          .update({
+            role_state: 'available',
+            ...(refreshListenerHeartbeat ? { last_heartbeat_at: new Date().toISOString() } : {}),
+          })
           .eq('id', listenerId)
           // always_available means the listener manages role_state manually
           // (see the identical exclusion — and its reasoning — in

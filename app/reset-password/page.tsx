@@ -107,8 +107,8 @@ export default function ResetPasswordPage() {
     setError('')
 
     // Validation
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long')
+    if (password.length < 8) {
+      setError('Password must be at least 8 characters long')
       return
     }
 
@@ -214,7 +214,7 @@ export default function ResetPasswordPage() {
                   aria-required="true"
                   className="w-full px-4 py-3 pr-12 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-rb-blue focus:border-transparent transition-all dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-400"
                   placeholder="Enter new password"
-                  minLength={6}
+                  minLength={8}
                 />
                 <button
                   type="button"
@@ -234,7 +234,7 @@ export default function ResetPasswordPage() {
                   )}
                 </button>
               </div>
-              <Body16 className="text-xs text-gray-500 dark:text-gray-300 mt-1">Must be at least 6 characters</Body16>
+              <Body16 className="text-xs text-gray-500 dark:text-gray-300 mt-1">Must be at least 8 characters</Body16>
             </div>
 
             <div>
@@ -251,7 +251,7 @@ export default function ResetPasswordPage() {
                   aria-required="true"
                   className="w-full px-4 py-3 pr-12 border border-gray-200 dark:border-gray-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-rb-blue focus:border-transparent transition-all dark:bg-gray-700 dark:text-gray-100 dark:placeholder-gray-400"
                   placeholder="Confirm new password"
-                  minLength={6}
+                  minLength={8}
                 />
                 <button
                   type="button"

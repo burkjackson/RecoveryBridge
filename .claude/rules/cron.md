@@ -27,6 +27,8 @@ To check whether it's working, use the `check-cron-health` skill.
 Requires GitHub repo secret `CLEANUP_SECRET_KEY` (same value as Vercel env var). Daily Vercel crons in `vercel.json` remain as backup; the routes also accept `Authorization: Bearer <CLEANUP_SECRET_KEY|CRON_SECRET>` and answer GET (Vercel crons send GET). Cron-only (fixed 2 Sep 2026, see #36) — the dashboard used to also trigger it on every page load with any signed-in user's token; that path is gone.
 
 ## Rules for cron routes
+- The missed-connection follow-up (`lib/missedConnectionFollowUp.ts`) must skip anyone in an open session or still waiting with the app open (#70).
+- Page any read that decides who gets a message. Supabase stops at 1,000 rows with no error.
 - Every route must be idempotent, because the triggers overlap.
 - Tolerate gaps: use a wide match window plus a dedupe key rather than assuming a run every 10 minutes.
 - Cron routes authenticate through `lib/cronAuth.ts` only. Never accept a signed-in user's token (#36).

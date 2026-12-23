@@ -164,7 +164,9 @@ export async function POST(request: NextRequest) {
         listenerId: session.listener_id,
       }, {
         wasAccepted: !!session.accepted_at,
-        restoreListener: !listenerBlock && !listenerBusy && !listenerAlreadyRestored,
+        // A listener who never accepted never left the pool (#35). Restoring
+        // them here put someone who had since gone offline back in it.
+        restoreListener: !!session.accepted_at && !listenerBlock && !listenerBusy && !listenerAlreadyRestored,
         restoreSeeker: !seekerBlock && !seekerBusy && !seekerRequeued,
       })
     }

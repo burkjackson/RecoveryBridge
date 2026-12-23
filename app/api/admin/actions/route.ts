@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server'
+import { after, NextRequest, NextResponse } from 'next/server'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { sendReportResolvedToReporter, sendReportResolvedToReported } from '@/lib/email'
 import { sendPushToUser } from '@/lib/serverPush'
@@ -228,24 +228,27 @@ export async function POST(request: NextRequest) {
         details: { status, notes },
       }])
 
-      // Fire-and-forget: notify parties when a report reaches a terminal state
+      // Notify both parties when a report reaches a terminal state. after()
+      // keeps the function alive until these finish; a bare un-awaited promise
+      // can be frozen by Vercel as soon as the response is sent. The email
+      // helpers log their own failures.
       if (isTerminal && reportData) {
         const reporter = (reportData.reporter as unknown) as { display_name: string; email: string } | null
         const reported = (reportData.reported_user as unknown) as { display_name: string; email: string } | null
 
         if (reporter?.email) {
-          sendReportResolvedToReporter({
+          after(() => sendReportResolvedToReporter({
             to: reporter.email,
             reporterName: reporter.display_name,
             status: status as 'resolved' | 'dismissed',
-          }).catch(() => { /* silent */ })
+          }))
         }
 
         if (status === 'resolved' && reported?.email) {
-          sendReportResolvedToReported({
+          after(() => sendReportResolvedToReported({
             to: reported.email,
             userName: reported.display_name,
-          }).catch(() => { /* silent */ })
+          }))
         }
       }
 

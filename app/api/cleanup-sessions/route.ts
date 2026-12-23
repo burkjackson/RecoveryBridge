@@ -1,134 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient, SupabaseClient } from '@supabase/supabase-js'
-import { TIME_MINUTES, TIME, OUTREACH_COPY, NOTIFICATION_COPY } from '@/lib/constants'
-import { sendPushToUser } from '@/lib/serverPush'
+import { TIME_MINUTES, TIME, NOTIFICATION_COPY } from '@/lib/constants'
 import { enqueueNotifications } from '@/lib/notificationQueue'
 import { endSessionRoleStates } from '@/lib/serverSessionState'
 import { authorizeCronRequest } from '@/lib/cronAuth'
-import {
-  seekersNeedingFollowUp,
-  summariseSessions,
-  unansweredSessions,
-} from '@/lib/missedConnections'
-
-// Reach back out to anyone who asked for support and was met with silence.
-//
-// There are three ways to end up here:
-//
-//  1. Still 'requesting' when cleanup reset them — nobody ever connected.
-//  2. Connected to a listener who never typed a word. Ending that session moves
-//     both participants' role_state, so these people are left 'offline' and the
-//     'requesting' sweep in (1) can never see them. They were invisible: no
-//     follow-up, and nothing in the admin "Couldn't Connect" list either.
-//     (2) is why this was rewritten on 25 Aug 2026.
-//  3. Direct-connected but the listener never accepted (migration 039, 29 Aug).
-//     A pending session's seeker can't send a message at all — the restrictive
-//     RLS policy sees to that — so (2)'s "wrote and got no reply" test always
-//     reads false for them. Without this they'd fall out of the safety net
-//     the gate was supposed to strengthen, not weaken: reached out, nobody
-//     came, no follow-up, invisible in "Couldn't Connect" — the exact failure
-//     mode (1) and (2) exist to catch, just via a third door.
-//
-// All three funnel through the same filter, which excludes anyone who had a
-// real two-way conversation in the window. Apologising to someone who just
-// finished talking to a listener is its own harm and was a live bug once.
-//
-// Best-effort and per-user isolated so one failure can't abort the cleanup run.
-async function followUpMissedConnections(
-  supabase: SupabaseClient,
-  staleSeekers: { id: string }[]
-) {
-  const since = new Date(Date.now() - TIME.MISSED_CONNECTION_LOOKBACK_MS).toISOString()
-
-  // Sessions that ended in the window, to find people who were connected and
-  // then ignored. Kept to the same lookback as everything else here.
-  const { data: endedRows, error: endedError } = await supabase
-    .from('sessions')
-    .select('id, seeker_id, listener_id, accepted_at')
-    .eq('status', 'ended')
-    .gte('ended_at', since)
-
-  if (endedError) {
-    console.error('[cleanup] Could not read ended sessions; sent no follow-ups:', endedError)
-    return
-  }
-
-  const endedSessions = endedRows ?? []
-  let messagesById: { session_id: string; sender_id: string }[] = []
-  if (endedSessions.length > 0) {
-    const { data: messageRows, error: messagesError } = await supabase
-      .from('messages')
-      .select('session_id, sender_id')
-      .in('session_id', endedSessions.map((r) => r.id))
-    // With no message rows, every session looks unanswered, and people who
-    // did get a real conversation would be sent "sorry we couldn't connect
-    // you". Better to skip one round than send that.
-    if (messagesError) {
-      console.error('[cleanup] Could not read messages; sent no follow-ups:', messagesError)
-      return
-    }
-    messagesById = messageRows ?? []
-  }
-
-  const summarised = summariseSessions(endedSessions, messagesById)
-
-  // Candidates: the stale-'requesting' seekers, the seekers of any session
-  // where they wrote and nobody answered, and the seekers of any direct
-  // connect that ended still pending (nobody ever accepted it).
-  const candidateIds = new Set(staleSeekers.map((s) => s.id))
-  for (const session of unansweredSessions(summarised)) {
-    if (session.seeker_id) candidateIds.add(session.seeker_id)
-  }
-  for (const session of endedSessions) {
-    if (session.seeker_id && !session.accepted_at) candidateIds.add(session.seeker_id)
-  }
-  if (candidateIds.size === 0) return
-
-  const candidates = [...candidateIds].map((id) => ({ id }))
-
-  // Exclude anyone genuinely answered in the window — including by a *different*
-  // listener after the silent one. Someone ignored at 09:54 who had a real
-  // conversation at 09:56 must not receive an apology.
-  const needFollowUp = seekersNeedingFollowUp(candidates, summarised)
-  if (needFollowUp.length === 0) return
-
-  // Don't say sorry twice. Unlike the 'requesting' path — where resetting the
-  // state removes them from the candidate set — an ended session stays in the
-  // lookback window for hours and would otherwise re-fire on every cron tick.
-  const { data: alreadyToldRows, error: noticesError } = await supabase
-    .from('user_notices')
-    .select('user_id')
-    .eq('kind', 'reconnect')
-    .in('user_id', needFollowUp.map((s) => s.id))
-    .gte('created_at', since)
-
-  if (noticesError) {
-    console.error('[cleanup] Could not check existing notices; sent no follow-ups:', noticesError)
-    return
-  }
-
-  const alreadyTold = new Set((alreadyToldRows ?? []).map((r: { user_id: string }) => r.user_id))
-
-  for (const seeker of needFollowUp) {
-    if (alreadyTold.has(seeker.id)) continue
-    try {
-      await supabase.from('user_notices').insert({
-        user_id: seeker.id,
-        kind: 'reconnect',
-        title: OUTREACH_COPY.RECONNECT_TITLE,
-        body: OUTREACH_COPY.RECONNECT_BODY,
-      })
-      await sendPushToUser(supabase, seeker.id, {
-        title: OUTREACH_COPY.RECONNECT_TITLE,
-        body: OUTREACH_COPY.RECONNECT_BODY,
-        url: '/dashboard',
-        tag: `reconnect-${seeker.id}`,
-      })
-    } catch (err) {
-      console.error(`[cleanup] Follow-up failed for seeker ${seeker.id?.slice(0, 8)}:`, err)
-    }
-  }
-}
+import { followUpMissedConnections } from '@/lib/missedConnectionFollowUp'
+import { sweepOrphanedAvatars } from '@/lib/avatarStorage'
 
 // Quietly correct role_state for a listener who has sat at 'available' with no
 // fresh heartbeat for two weeks or more. Pure data hygiene: this never affects
@@ -368,7 +245,17 @@ export async function POST(request: NextRequest) {
               // "restore to requesting, not offline" rule as a declined/
               // cancelled pending session. See wasAccepted's doc comment in
               // serverSessionState.ts.
-              await endSessionRoleStates(supabase, participants, { wasAccepted: !!participants.acceptedAt })
+              // A listener who never accepted never left the pool, so there is
+              // nothing to restore. One who did accept goes back to
+              // 'available', but with no new heartbeat: this chat closed
+              // because nobody was typing, which isn't evidence that they're
+              // here now.
+              const wasAccepted = !!participants.acceptedAt
+              await endSessionRoleStates(supabase, participants, {
+                wasAccepted,
+                restoreListener: wasAccepted,
+                refreshListenerHeartbeat: false,
+              })
             } catch (err) {
               console.error(`[cleanup] Could not sync role_state for closed session ${id}:`, err)
             }
@@ -416,6 +303,9 @@ export async function POST(request: NextRequest) {
     const availabilityReset = await resetStaleAvailability(supabase)
     await notifyStaleAvailabilityReset(supabase, availabilityReset.ids)
 
+    // Photos left behind by deleted accounts. Never throws.
+    const orphanedPhotosRemoved = await sweepOrphanedAvatars(supabase)
+
     return NextResponse.json({
       success: true,
       message: sessionsToClose.length > 0
@@ -429,7 +319,8 @@ export async function POST(request: NextRequest) {
       staleSeekerReset: staleRequesters?.length ?? 0,
       staleAvailabilityReset: availabilityReset.count,
       staleAvailabilityError: availabilityReset.error,
-      blocksExpired: expiredBlocks?.length ?? 0
+      blocksExpired: expiredBlocks?.length ?? 0,
+      orphanedPhotosRemoved,
     })
 
   } catch (error: unknown) {

@@ -1,4 +1,6 @@
+import * as Sentry from '@sentry/nextjs'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { removeUserAvatars } from './avatarStorage'
 import { endSessionRoleStates } from './serverSessionState'
 
 /**
@@ -7,7 +9,8 @@ import { endSessionRoleStates } from './serverSessionState'
  * other participant's role_state the same way a normal session end does,
  * then deletes the auth user — which cascades to public.profiles and
  * everything hanging off it via FK (messages, favorites, push subscriptions,
- * …).
+ * …). Storage isn't part of that cascade, so their photos are removed
+ * separately afterwards.
  *
  * Shared by the self-service delete route and the admin delete route so an
  * account disappears the same way no matter who triggered it — before this
@@ -59,4 +62,14 @@ export async function deleteUserAccount(
 
   const { error: deleteError } = await supabaseAdmin.auth.admin.deleteUser(userId)
   if (deleteError) throw deleteError
+
+  // The account is gone at this point, so a Storage failure must not be
+  // reported to the person as "we could not delete your account". The cleanup
+  // cron's orphan sweep retries it.
+  try {
+    await removeUserAvatars(supabaseAdmin, userId)
+  } catch (err) {
+    console.error('Could not remove photos for a deleted account:', err)
+    Sentry.captureException(err, { tags: { area: 'avatar-cleanup' } })
+  }
 }

@@ -395,4 +395,37 @@ describe('POST /api/sessions/state', () => {
       { wasAccepted: true, restoreListener: false, restoreSeeker: true }
     )
   })
+
+  it('ending a request the listener never accepted leaves the listener alone', async () => {
+    const { client } = fakeSupabase({
+      authUser: { id: 'k1' },
+      tables: {
+        sessions: [
+          {
+            data: {
+              id: 's1',
+              listener_id: 'l1',
+              seeker_id: 'k1',
+              status: 'ended',
+              accepted_at: null,
+              ended_at: new Date().toISOString(),
+            },
+            error: null,
+          },
+          { data: [], error: null },
+        ],
+        profiles: { data: null, error: null },
+      },
+    })
+    currentClient = client
+
+    const res = await POST(makeRequest({ sessionId: 's1', phase: 'end' }))
+
+    expect(res.status).toBe(200)
+    expect(endSessionRoleStatesMock).toHaveBeenCalledWith(
+      client,
+      { seekerId: 'k1', listenerId: 'l1' },
+      { wasAccepted: false, restoreListener: false, restoreSeeker: true }
+    )
+  })
 })
