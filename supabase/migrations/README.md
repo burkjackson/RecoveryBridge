@@ -39,6 +39,31 @@ and only the listener may set `accepted_at`, once). Service-role callers
 (cron, server routes, SQL editor) are exempt; admins are not, since no
 admin path updates `sessions` from a browser JWT anyway.
 
+## Applied 22 Dec 2026
+
+Both applied by Claude through the Supabase connector at Burk's request, then
+tested as non-admin members in a rolled-back transaction on production.
+
+### 070 — avatar listing, owner only
+
+"Anyone can view avatars" let any visitor list the whole `avatars` bucket, and
+each file name carries a member's user id. Replaced with a SELECT policy for
+the owner's own files, which `upsert` and `remove()` still need. The bucket
+stays public, so photo URLs don't go through RLS. Tested: a member sees only
+their own files, anon sees none.
+
+### 071 — guard client inserts
+
+052 protects `sessions` on UPDATE; this covers INSERT.
+`validate_session_participants()` now sets `status`, `created_at`, `ended_at`,
+`accepted_at` and the server-only columns itself, so a seeker's request always
+starts pending. New `guard_message_insert` trigger on `messages` sets
+`created_at`, `read_at` and `edited_at`, trims the text, and refuses empty or
+over-2,000-character messages. The service role is exempt. Tested: a forged
+accepted or ended session comes back pending, the seeker can't write before
+the accept, accepting and chatting work, and a listener connecting is accepted
+at once.
+
 ## Applied 10 Oct 2026
 
 ### 069 — busy listener ids

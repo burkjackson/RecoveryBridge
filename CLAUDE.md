@@ -35,7 +35,7 @@ app/
 components/         # Shared UI; ui/Typography.tsx is the type scale
 lib/                # Shared logic and tests (*.test.ts); supabase/ holds the clients
 supabase/
-├── migrations/     # 001–069 plus README.md, the record of what each one does
+├── migrations/     # 001–071 plus README.md, the record of what each one does
 └── legacy/         # Stale snapshot; don't trust it, query pg_policies
 docs/               # Reference docs; all public
 public/sw.js        # Service worker

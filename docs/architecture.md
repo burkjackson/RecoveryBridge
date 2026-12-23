@@ -101,7 +101,7 @@ lib/
                                        # + app/api/sessions/state, app/api/notifications/send, app/api/admin/actions route tests (see #50)
 
 supabase/
-├── migrations/                       # 001–069, numbered (note: two files share 004; 046 is RETIRED, never apply it, see #40) — see migrations/README.md
+├── migrations/                       # 001–071, numbered (note: two files share 004; 046 is RETIRED, never apply it, see #40) — see migrations/README.md
 └── legacy/                           # Pre-migration setup SQL (historical snapshot; the live policy set has
                                       #   drifted — query pg_policies for the truth, see migrations/README.md)
 
@@ -115,7 +115,7 @@ middleware.ts                         # Route protection (auth + admin check)
 
 ## Database Schema (high level)
 
-Migrations live in `supabase/migrations/` (001–069) and are the source of truth — but note that a file existing is not evidence it ran (see #66); as of 28 Sep 2026 every one is live except `046`, which is retired and must never be applied (see #40). Summary:
+Migrations live in `supabase/migrations/` (001–071) and are the source of truth — but note that a file existing is not evidence it ran (see #66); as of 28 Sep 2026 every one is live except `046`, which is retired and must never be applied (see #40). Summary:
 
 ### profiles (central user table)
 Core: `id` (= auth.users.id), `display_name` (unique case-insensitively and 1-50 characters since migration 068, see #68), `email`, `bio`, `tagline`, `avatar_url`, `tags` (max 5), `is_admin`.

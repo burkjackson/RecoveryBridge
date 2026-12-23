@@ -32,6 +32,8 @@ paths:
 - A pending session has nothing to rate: no feedback modal, and it's excluded from `/history`. Admin still sees it.
 - Accept must filter on `status='active'` and `accepted_at is null` (#60).
 
+- The database decides `accepted_at` on insert (071): `now()` when the listener creates the session, null when the seeker does. A client value is ignored.
+
 ## `/api/sessions/state`
 It runs as the service role, so it skips the blocked-user trigger and has to check for itself:
 - `start` requires `status='active'`. `end` requires `ended_at` within 2 minutes.
